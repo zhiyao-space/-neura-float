@@ -4,6 +4,8 @@
 
 import { generateImageFromConfiguredApi } from "./image-generation-service";
 import { COCREATE_APP_ID } from "./cocreate-types";
+import { sendLLMRequest } from "./chat-engine";
+import { resolveRuntime } from "./cocreate-engine";
 
 /** 插图标签正则：[插图:描述] 或已回填引用的 [插图:描述|mediaRef]。 */
 export const ILLUSTRATION_TAG_PATTERN = /\[插图[:：]\s*([^\]|]+?)(?:\|([^\]]+))?\]/g;
@@ -55,15 +57,54 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** 调用统一生图入口生成一张场景插图，返回 mediaRef；失败返回 null。 */
+const CJK_PATTERN = /[\u4e00-\u9fff\u3400-\u4dbf\u3040-\u30ff]/;
+
+/**
+ * 旧标签的插图描述可能是中文，而 NovelAI 会把中文字符全部过滤掉导致提示词近乎为空。
+ * 生图前检测到中文时，用当前共创配置的 LLM 把描述翻译成英文 danbooru 风格提示词；
+ * 翻译失败则原样返回（OpenAI 兼容引擎本身支持中文，不受影响）。
+ */
+async function translateIllustrationDescToEnglish(description: string, characterId?: string): Promise<string> {
+  if (!CJK_PATTERN.test(description)) return description;
+  try {
+    const runtime = resolveRuntime(characterId || "");
+    if (!runtime?.apiConfig) return description;
+    const translated = await sendLLMRequest(
+      runtime.apiConfig,
+      null,
+      [
+        { role: "system", content: "You convert a Chinese scene description into a concise English image-generation prompt in danbooru tag style (comma-separated English phrases). Output ONLY the English prompt, no explanation, no Chinese characters." },
+        { role: "user", content: description },
+      ],
+      [],
+      {},
+      { skipOutputRegex: true, appId: COCREATE_APP_ID },
+    );
+    const text = (translated || "").trim().replace(/^["'“”]+|["'“”]+$/g, "");
+    if (text && !CJK_PATTERN.test(text)) {
+      console.info("[cocreate-illustration] 中文画面描述已翻译为英文提示词:", text);
+      return text;
+    }
+  } catch (error) {
+    console.warn("[cocreate-illustration] 画面描述英译失败，回退原文:", error);
+  }
+  return description;
+}
+
+/** 调用统一生图入口生成一张场景插图，返回 mediaRef；失败返回 null 并通过 onError 上报原因。 */
 export async function generateIllustrationMediaRef(
   description: string,
-  signal?: AbortSignal,
+  options?: { characterId?: string; signal?: AbortSignal; onError?: (message: string) => void },
 ): Promise<string | null> {
+  const englishDescription = await translateIllustrationDescToEnglish(description, options?.characterId);
   const result = await generateImageFromConfiguredApi({
-    description,
+    description: englishDescription,
     appId: COCREATE_APP_ID,
-    signal,
+    signal: options?.signal,
+    onError: (message) => {
+      console.warn("[cocreate-illustration] 生图不可用:", message);
+      options?.onError?.(message);
+    },
   });
   return result?.mediaRef || null;
 }

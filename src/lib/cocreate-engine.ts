@@ -134,7 +134,7 @@ function peekStreamActionName(text: string, startIndex: number): string | null {
   return m ? m[1] : null;
 }
 
-function resolveRuntime(characterId: string): CoCreateRuntime {
+export function resolveRuntime(characterId: string): CoCreateRuntime {
   const character = loadCharacters().find((item) => item.id === characterId);
   if (!character) throw new ChatEngineError("请先选择一个共创搭档角色。");
 

@@ -104,6 +104,7 @@ import {
   unlockAudioPlayback,
 } from "@/lib/tts-service";
 import { getChatImageFromIndexedDB } from "@/lib/chat-asset-storage";
+import { IllustrationCard } from "@/components/illustration-card";
 import {
   splitIllustrationBlocks,
   extractPendingIllustrations,
@@ -115,108 +116,6 @@ import {
 import { updateStoryMessageIllustration } from "@/lib/story-storage";
 
 /** 剧情配图卡片：mediaRef → dataUrl 加载、手动生成按钮、生成进度条、失败占位+重试。 */
-function StoryIllustrationCard({
-  desc,
-  mediaRef,
-  onRetry,
-}: {
-  desc: string;
-  mediaRef: string | null;
-  onRetry?: (desc: string, onError?: (message: string) => void) => boolean | Promise<boolean>;
-}) {
-  const [dataUrl, setDataUrl] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [failReason, setFailReason] = useState<string | null>(null);
-  const [generating, setGenerating] = useState(false);
-  const [progress, setProgress] = useState(0);
-
-  useEffect(() => {
-    let alive = true;
-    setFailed(false);
-    setDataUrl(null);
-    if (!mediaRef) return () => { alive = false; };
-    getChatImageFromIndexedDB(mediaRef)
-      .then((url) => {
-        if (!alive) return;
-        if (url) setDataUrl(url);
-        else setFailed(true);
-      })
-      .catch(() => { if (alive) setFailed(true); });
-    return () => { alive = false; };
-  }, [mediaRef]);
-
-  const startGenerate = () => {
-    if (generating) return;
-    setGenerating(true);
-    setFailed(false);
-    setFailReason(null);
-    setProgress(8);
-    // 进度条：前段快速爬升到 85%，等待真实生图返回；成功后由 mediaRef 变化触发图片加载。
-    const timer = window.setInterval(() => {
-      setProgress((value) => (value < 85 ? value + Math.max(1, Math.round((90 - value) / 12)) : value));
-    }, 600);
-    Promise.resolve(onRetry?.(desc, (message) => setFailReason(message || null)))
-      .then((ok) => {
-        if (!ok) setFailed(true);
-      })
-      .catch((error) => {
-        setFailReason(error instanceof Error ? error.message : String(error));
-        setFailed(true);
-      })
-      .finally(() => {
-        window.clearInterval(timer);
-        setProgress(100);
-        window.setTimeout(() => {
-          setGenerating(false);
-          setProgress(0);
-        }, 400);
-      });
-  };
-
-  return (
-    <figure className={`story-illustration-card${dataUrl ? " story-illustration-card-ready" : ""}`}>
-      {dataUrl ? (
-        <img src={dataUrl} alt={desc} loading="lazy" />
-      ) : failed ? (
-        <div className="story-illustration-fallback">
-          <span className="story-illustration-fallback-label">配图生成失败</span>
-          {failReason && <span className="story-illustration-fallback-reason">{failReason}</span>}
-          <button
-            type="button"
-            className="story-illustration-retry"
-            onClick={(event) => { event.stopPropagation(); startGenerate(); }}
-          >
-            重新生成
-          </button>
-        </div>
-      ) : generating ? (
-        <div className="story-illustration-skeleton">
-          <span className="story-illustration-skeleton-label">配图生成中 {progress}%</span>
-          <div className="story-illustration-progress">
-            <div className="story-illustration-progress-bar" style={{ width: `${progress}%` }} />
-          </div>
-        </div>
-      ) : (
-        <div className="story-illustration-skeleton">
-          <span className="story-illustration-skeleton-label">
-            {mediaRef ? "配图加载中…" : "本条剧情暂无配图"}
-          </span>
-          {!mediaRef && onRetry && (
-            <button
-              type="button"
-              className="story-illustration-retry"
-              onClick={(event) => { event.stopPropagation(); startGenerate(); }}
-            >
-              生成配图
-            </button>
-          )}
-        </div>
-      )}
-      <figcaption className="story-illustration-caption">{desc}</figcaption>
-    </figure>
-  );
-}
-
 /** 图文混排剧情正文：按 [插图:desc|mediaRef] 标签拆分为 文本/插图卡片。 */
 function StoryIllustratedContent({
   content,
@@ -270,7 +169,7 @@ function StoryIllustratedContent({
             serifIframeFallback
           />
         ) : (
-          <StoryIllustrationCard key={index} desc={block.desc} mediaRef={block.mediaRef} onRetry={onRetryIllustration} />
+          <IllustrationCard key={index} desc={block.desc} mediaRef={block.mediaRef} onRetry={onRetryIllustration} />
         )
       ))}
     </div>

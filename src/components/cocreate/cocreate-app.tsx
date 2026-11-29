@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import type { Character } from "@/lib/character-types";
 import { getChatImageFromIndexedDB } from "@/lib/chat-asset-storage";
+import { IllustrationCard } from "@/components/illustration-card";
 import {
   applyIllustrationMediaRef,
   extractPendingIllustrations,
@@ -194,59 +195,10 @@ function CoCreateIllustrationBlock({
 }: {
   desc: string;
   mediaRef: string | null;
-  onRetry?: (desc: string) => void;
+  onRetry?: (desc: string, onError?: (message: string) => void) => boolean | Promise<boolean>;
 }) {
-  const [dataUrl, setDataUrl] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    setFailed(false);
-    if (!mediaRef) {
-      setDataUrl(null);
-      return () => { alive = false; };
-    }
-    getChatImageFromIndexedDB(mediaRef)
-      .then((url) => {
-        if (!alive) return;
-        if (url) setDataUrl(url);
-        else setFailed(true);
-      })
-      .catch(() => { if (alive) setFailed(true); });
-    return () => { alive = false; };
-  }, [mediaRef]);
-
-  if (!mediaRef) {
-    return (
-      <div className="cocreate-illustration cocreate-illustration-pending">
-        <span className="cocreate-illustration-label">场景插图</span>
-        <p className="cocreate-illustration-desc">{desc}</p>
-        {onRetry && (
-          <button type="button" className="cocreate-illustration-retry" onClick={() => onRetry(desc)}>
-            生成插图
-          </button>
-        )}
-      </div>
-    );
-  }
-  if (failed) {
-    return (
-      <div className="cocreate-illustration cocreate-illustration-pending">
-        <span className="cocreate-illustration-label">插图加载失败</span>
-        <p className="cocreate-illustration-desc">{desc}</p>
-        <button type="button" className="cocreate-illustration-retry" onClick={() => { setFailed(false); setDataUrl(null); if (mediaRef) setDataUrl(null); onRetry?.(desc); }}>
-          重新生成
-        </button>
-      </div>
-    );
-  }
-  return (
-    <figure className="cocreate-illustration">
-      {dataUrl
-        ? <img src={dataUrl} alt={desc} loading="lazy" />
-        : <div className="cocreate-illustration-skeleton"><span>插图生成中…</span></div>}
-      <figcaption>{desc}</figcaption>
-    </figure>
-  );
+  // 与剧情模块共用同一张精美卡片：骨架/进度/失败原因/成图，样式见 styles/cocreate.css 的 story-illustration-* 类。
+  return <IllustrationCard desc={desc} mediaRef={mediaRef} onRetry={onRetry} />;
 }
 
 /** 图文混排正文：按 [插图:desc|mediaRef] 标签拆分为 文本/插图 块。 */
@@ -257,7 +209,7 @@ function CoCreateRichContent({
 }: {
   content: string;
   className?: string;
-  onRetryIllustration?: (desc: string) => void;
+  onRetryIllustration?: (desc: string, onError?: (message: string) => void) => boolean | Promise<boolean>;
 }) {
   if (!content || !content.includes("[插图:")) {
     return <CoCreateMarkdown content={content} className={className} />;
@@ -1145,27 +1097,39 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
         continue;
       }
       console.log("[cocreate-illustration] mediaRef ok:", mediaRef.slice(0, 24));
-      const messages = working.messages.map((item) => (
+      // 竞态防护：中途可能有新消息触发了 persistSession，回填前必须基于最新会话快照，避免旧快照覆盖丢失 mediaRef。
+      const latest = sessionRef.current?.messages.some((item) => item.id === messageId)
+        ? sessionRef.current
+        : working;
+      const messages = latest.messages.map((item) => (
         item.id === messageId
           ? { ...item, content: applyIllustrationMediaRef(item.content, desc, mediaRef) }
           : item
       ));
-      const chapters = working.chapters.map((chapter) => (
+      const chapters = latest.chapters.map((chapter) => (
         chapter.content && /\[插图[:：]/.test(chapter.content)
           ? { ...chapter, content: applyIllustrationMediaRef(chapter.content, desc, mediaRef) }
           : chapter
       ));
-      working = { ...working, messages, chapters };
+      working = { ...latest, messages, chapters };
       persistSession(working);
     }
   }
 
-  /** 手动（重试/补生成）一张插图：匹配正文中最先出现的同描述标签并回写。 */
-  async function retryIllustration(desc: string): Promise<void> {
-    const mediaRef = await generateIllustrationMediaRef(desc).catch(() => null);
+  /** 手动（重试/补生成）一张插图：匹配正文中最先出现的同描述标签并回写；返回是否成功。 */
+  async function retryIllustration(desc: string, onError?: (message: string) => void): Promise<boolean> {
+    const mediaRef = await generateIllustrationMediaRef(desc, {
+      characterId: sessionRef.current?.partnerCharacterId || characters[0]?.id || "",
+      onError,
+    }).catch((error) => {
+      const message = error instanceof Error ? error.message : String(error);
+      console.warn("[cocreate-illustration] 手动生成异常:", message);
+      onError?.(message);
+      return null;
+    });
     if (!mediaRef) {
-      setError("插图生成失败，请检查生图 API 配置。");
-      return;
+      onError?.("生图 API 未配置或返回为空");
+      return false;
     }
     const current = sessionRef.current;
     const patchContent = (content: string) => applyIllustrationMediaRef(content, desc, mediaRef);
@@ -1178,6 +1142,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
         : chapter
     ));
     persistSession({ ...current, messages, chapters });
+    return true;
   }
 
   function updateRecentFullTextChapters(value: number): void {
@@ -2070,7 +2035,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
               if (message.mode === "chapter") {
                 return (
                   <article key={message.id} className="cocreate-chapter-card">
-                    <CoCreateRichContent content={message.content} onRetryIllustration={(desc) => void retryIllustration(desc)} />
+                    <CoCreateRichContent content={message.content} onRetryIllustration={(desc, onImgError) => retryIllustration(desc, onImgError)} />
                   </article>
                 );
               }
@@ -2123,7 +2088,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
                         )}
                         <time>{formatDate(message.createdAt)}</time>
                       </summary>
-                      <CoCreateRichContent content={message.content} onRetryIllustration={(desc) => void retryIllustration(desc)} />
+                      <CoCreateRichContent content={message.content} onRetryIllustration={(desc, onImgError) => retryIllustration(desc, onImgError)} />
                     </details>
                   </article>
                 );
@@ -2147,7 +2112,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
                       <i />
                       <time>{formatDate(message.createdAt)}</time>
                     </div>
-                    <CoCreateRichContent content={message.content} onRetryIllustration={(desc) => void retryIllustration(desc)} />
+                    <CoCreateRichContent content={message.content} onRetryIllustration={(desc, onImgError) => retryIllustration(desc, onImgError)} />
                   </article>
                 );
               }
@@ -2214,7 +2179,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
                               )}
                               <time>{formatDate(step.createdAt)}</time>
                             </summary>
-                            <CoCreateRichContent content={step.content} onRetryIllustration={(desc) => void retryIllustration(desc)} />
+                            <CoCreateRichContent content={step.content} onRetryIllustration={(desc, onImgError) => retryIllustration(desc, onImgError)} />
                           </details>
                         );
                       }
@@ -2234,11 +2199,11 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
                             <i />
                             <time>{formatDate(step.createdAt)}</time>
                           </div>
-                          <CoCreateRichContent content={step.content} onRetryIllustration={(desc) => void retryIllustration(desc)} />
+                          <CoCreateRichContent content={step.content} onRetryIllustration={(desc, onImgError) => retryIllustration(desc, onImgError)} />
                         </article>
                       );
                     })}
-                    <CoCreateRichContent content={message.content} onRetryIllustration={(desc) => void retryIllustration(desc)} />
+                    <CoCreateRichContent content={message.content} onRetryIllustration={(desc, onImgError) => retryIllustration(desc, onImgError)} />
                   </article>
                 );
               }
@@ -2307,7 +2272,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
                             )}
                             <time>{formatDate(step.createdAt)}</time>
                           </summary>
-                          <CoCreateRichContent content={step.content} onRetryIllustration={(desc) => void retryIllustration(desc)} />
+                          <CoCreateRichContent content={step.content} onRetryIllustration={(desc, onImgError) => retryIllustration(desc, onImgError)} />
                         </details>
                       );
                     }
@@ -2327,11 +2292,11 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
                           <i />
                           <time>{formatDate(step.createdAt)}</time>
                         </div>
-                        <CoCreateRichContent content={step.content} onRetryIllustration={(desc) => void retryIllustration(desc)} />
+                        <CoCreateRichContent content={step.content} onRetryIllustration={(desc, onImgError) => retryIllustration(desc, onImgError)} />
                       </article>
                     );
                   })}
-                  <CoCreateRichContent content={message.content} onRetryIllustration={(desc) => void retryIllustration(desc)} />
+                  <CoCreateRichContent content={message.content} onRetryIllustration={(desc, onImgError) => retryIllustration(desc, onImgError)} />
                 </article>
               );
             })}
@@ -2672,7 +2637,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
               {chapterReaderEditing
                 ? null
                 : editingChapter.content?.trim() ? (
-                  <CoCreateRichContent content={editingChapter.content} onRetryIllustration={(desc) => void retryIllustration(desc)} />
+                  <CoCreateRichContent content={editingChapter.content} onRetryIllustration={(desc, onImgError) => retryIllustration(desc, onImgError)} />
                 ) : (
                   <div className="cocreate-reader-empty">
                     <span>EMPTY PAGE</span>
