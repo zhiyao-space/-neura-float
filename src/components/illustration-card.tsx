@@ -2,6 +2,14 @@
 // 三态渲染：成图 / 失败（含具体原因）+重新生成 / 未生成+生成按钮 / 生成中进度条。
 import { useEffect, useState } from "react";
 import { getChatImageFromIndexedDB } from "@/lib/chat-asset-storage";
+import { loadMediaObjectUrl } from "@/lib/media-cache-storage";
+
+async function resolveIllustrationImage(mediaRef: string): Promise<string | null> {
+  // 统一生图入口返回的是 media-store://mc_xxx（AiPhoneMediaCacheDB），须走 media-cache 读取；
+  // 兼容旧 asset:// 主题资产引用。
+  if (mediaRef.startsWith("media-store://")) return loadMediaObjectUrl(mediaRef);
+  return getChatImageFromIndexedDB(mediaRef);
+}
 
 export type IllustrationRetryFn = (
   desc: string,
@@ -25,18 +33,33 @@ export function IllustrationCard({
 
   useEffect(() => {
     let alive = true;
+    let objectUrl: string | null = null;
     setFailed(false);
     setFailReason(null);
     setDataUrl(null);
     if (!mediaRef) return () => { alive = false; };
-    getChatImageFromIndexedDB(mediaRef)
+    resolveIllustrationImage(mediaRef)
       .then((url) => {
-        if (!alive) return;
-        if (url) setDataUrl(url);
-        else setFailed(true);
+        if (!alive) {
+          if (url && url.startsWith("blob:")) URL.revokeObjectURL(url);
+          return;
+        }
+        if (url) {
+          objectUrl = url.startsWith("blob:") ? url : null;
+          setDataUrl(url);
+        } else {
+          console.warn("[illustration-card] mediaRef 无法读取（存储中不存在）:", mediaRef.slice(0, 32));
+          setFailed(true);
+        }
       })
-      .catch(() => { if (alive) setFailed(true); });
-    return () => { alive = false; };
+      .catch((error) => {
+        console.warn("[illustration-card] mediaRef 读取异常:", error);
+        if (alive) setFailed(true);
+      });
+    return () => {
+      alive = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
   }, [mediaRef]);
 
   const startGenerate = () => {
