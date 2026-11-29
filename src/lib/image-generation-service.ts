@@ -655,6 +655,8 @@ export async function generateImageFromConfiguredApi(params: {
   signal?: AbortSignal;
   /** 透传失败/不可用的具体原因（配置缺失、API 报错等），供 UI 展示 */
   onError?: (message: string) => void;
+  /** 跳过角色/用户形象特征提示词注入（共创等以正文人物形象为准的场景） */
+  skipAppearancePrompts?: boolean;
 }): Promise<ImageGenerationResult | null> {
   const reportError = (message: string) => { try { params.onError?.(message); } catch { /* ignore */ } };
   const storedSettings = params.settings ?? loadImageGenerationSettings();
@@ -685,13 +687,16 @@ export async function generateImageFromConfiguredApi(params: {
     const novelAiCharacterReference = params.characterId
       ? settings.characterReferences?.[params.characterId]
       : undefined;
-    const characterFeaturePrompt = novelAiCharacterReference?.novelAiFeaturePromptEnabled !== false
+    const characterFeaturePrompt = !params.skipAppearancePrompts
+      && novelAiCharacterReference?.novelAiFeaturePromptEnabled !== false
       ? novelAiCharacterReference?.featurePrompt?.trim()
       : "";
     if (characterFeaturePrompt) positiveParts.push(characterFeaturePrompt);
-    // 用户本人专属特征：无条件注入（不依赖 characterId），受用户卡片上的 NAI 开关控制
+    // 用户本人专属特征：无条件注入（不依赖 characterId），受用户卡片上的 NAI 开关控制；
+    // skipAppearancePrompts 场景（共创等以正文人物形象为准）不注入
     const userReference = settings.characterReferences?.[USER_IMAGE_REFERENCE_KEY];
-    const userFeaturePrompt = userReference?.novelAiFeaturePromptEnabled !== false
+    const userFeaturePrompt = !params.skipAppearancePrompts
+      && userReference?.novelAiFeaturePromptEnabled !== false
       ? userReference?.featurePrompt?.trim() || ""
       : "";
     if (userFeaturePrompt) positiveParts.push(userFeaturePrompt);
@@ -800,8 +805,8 @@ export async function generateImageFromConfiguredApi(params: {
     ? await normalizeReferenceImageForEdit(rawReferenceImageDataUrl, referenceSource?.faceCrop)
     : null;
   throwIfAborted(params.signal);
-  const characterPrompt = reference?.featurePrompt?.trim() || "";
-  const userPrompt = userReference?.featurePrompt?.trim() || "";
+  const characterPrompt = !params.skipAppearancePrompts ? reference?.featurePrompt?.trim() || "" : "";
+  const userPrompt = !params.skipAppearancePrompts ? userReference?.featurePrompt?.trim() || "" : "";
   // 描述已明确服装时，固定外观仅约束长相，服饰以本次场景描述为准
   const appearanceSuffix = hasOutfitHint(description) ? "\n(服饰/服装以场景描述为准)" : "";
   const appearanceLines = [

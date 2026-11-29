@@ -100,6 +100,8 @@ export async function generateIllustrationMediaRef(
   const result = await generateImageFromConfiguredApi({
     description: englishDescription,
     appId: COCREATE_APP_ID,
+    // 共创人物形象以小说正文描述为准，不注入生图设置里的角色/用户形象特征提示词
+    skipAppearancePrompts: true,
     signal: options?.signal,
     onError: (message) => {
       console.warn("[cocreate-illustration] 生图不可用:", message);
