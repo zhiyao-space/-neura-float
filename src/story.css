@@ -1744,3 +1744,17 @@
 .dark .story-illustration-fallback-label,
 :root.dark .story-illustration-skeleton-label,
 :root.dark .story-illustration-fallback-label { color: rgba(255, 255, 255, 0.5); }
+
+.story-illustration-fallback-reason {
+  display: block;
+  margin-top: 6px;
+  padding: 0 16px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #b3564d;
+  word-break: break-all;
+}
+:root.dark .story-illustration-fallback-reason,
+.dark .story-illustration-fallback-reason {
+  color: #e08c84;
+}

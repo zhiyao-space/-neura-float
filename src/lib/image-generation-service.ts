@@ -653,7 +653,10 @@ export async function generateImageFromConfiguredApi(params: {
   useReferenceImage?: boolean;
   settings?: ImageGenerationSettings;
   signal?: AbortSignal;
+  /** 透传失败/不可用的具体原因（配置缺失、API 报错等），供 UI 展示 */
+  onError?: (message: string) => void;
 }): Promise<ImageGenerationResult | null> {
+  const reportError = (message: string) => { try { params.onError?.(message); } catch { /* ignore */ } };
   const storedSettings = params.settings ?? loadImageGenerationSettings();
   // 显式传入 settings 的配置测试/工具调用保持原样；正常业务调用才读取绑定。
   const settings = params.settings
@@ -662,15 +665,15 @@ export async function generateImageFromConfiguredApi(params: {
         storedSettings,
         resolveBinding(loadBindingConfig(), params.characterId, params.appId).imageConfigId,
       );
-  if (!settings.enabled) return null;
+  if (!settings.enabled) { reportError("生图功能未启用（生图设置里的总开关已关闭）"); return null; }
 
   const description = params.description.trim();
-  if (!description) return null;
+  if (!description) { reportError("画面描述为空"); return null; }
 
   // NovelAI 模式
   if (settings.provider === "novelai") {
     const naiApiKey = settings.novelai?.apiKey?.trim();
-    if (!naiApiKey) return null;
+    if (!naiApiKey) { reportError("未配置 NovelAI API Key"); return null; }
 
     const presets = settings.novelai?.presets && settings.novelai.presets.length > 0
       ? settings.novelai.presets
@@ -774,7 +777,10 @@ export async function generateImageFromConfiguredApi(params: {
   const openaiPreset = settings.openaiPresets?.find(preset => preset.id === settings.activeOpenAiPresetId)
     || settings.openaiPresets?.[0];
   const openaiSettings = openaiPreset ? { ...settings, ...openaiPreset } : settings;
-  if (!openaiSettings.apiKey.trim() || !openaiSettings.baseUrl.trim() || !openaiSettings.model.trim()) return null;
+  if (!openaiSettings.apiKey.trim() || !openaiSettings.baseUrl.trim() || !openaiSettings.model.trim()) {
+    reportError("OpenAI 兼容生图未配置完整（API Key / Base URL / 模型）");
+    return null;
+  }
 
   const userReference = settings.characterReferences?.[USER_IMAGE_REFERENCE_KEY];
   const reference = params.characterId ? settings.characterReferences?.[params.characterId] : undefined;

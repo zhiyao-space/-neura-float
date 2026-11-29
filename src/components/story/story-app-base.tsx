@@ -122,10 +122,11 @@ function StoryIllustrationCard({
 }: {
   desc: string;
   mediaRef: string | null;
-  onRetry?: (desc: string) => boolean | Promise<boolean>;
+  onRetry?: (desc: string, onError?: (message: string) => void) => boolean | Promise<boolean>;
 }) {
   const [dataUrl, setDataUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [failReason, setFailReason] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [progress, setProgress] = useState(0);
 
@@ -148,16 +149,20 @@ function StoryIllustrationCard({
     if (generating) return;
     setGenerating(true);
     setFailed(false);
+    setFailReason(null);
     setProgress(8);
     // 进度条：前段快速爬升到 85%，等待真实生图返回；成功后由 mediaRef 变化触发图片加载。
     const timer = window.setInterval(() => {
       setProgress((value) => (value < 85 ? value + Math.max(1, Math.round((90 - value) / 12)) : value));
     }, 600);
-    Promise.resolve(onRetry?.(desc))
+    Promise.resolve(onRetry?.(desc, (message) => setFailReason(message || null)))
       .then((ok) => {
         if (!ok) setFailed(true);
       })
-      .catch(() => setFailed(true))
+      .catch((error) => {
+        setFailReason(error instanceof Error ? error.message : String(error));
+        setFailed(true);
+      })
       .finally(() => {
         window.clearInterval(timer);
         setProgress(100);
@@ -174,7 +179,8 @@ function StoryIllustrationCard({
         <img src={dataUrl} alt={desc} loading="lazy" />
       ) : failed ? (
         <div className="story-illustration-fallback">
-          <span className="story-illustration-fallback-label">配图生成失败，请检查生图 API 配置</span>
+          <span className="story-illustration-fallback-label">配图生成失败</span>
+          {failReason && <span className="story-illustration-fallback-reason">{failReason}</span>}
           <button
             type="button"
             className="story-illustration-retry"
@@ -229,7 +235,7 @@ function StoryIllustratedContent({
   playingVoiceSegmentId?: string | null;
   statusRenderHtml?: string | null;
   theaterRenderHtml?: string | null;
-  onRetryIllustration?: (desc: string) => boolean | Promise<boolean>;
+  onRetryIllustration?: (desc: string, onError?: (message: string) => void) => boolean | Promise<boolean>;
 }) {
   const statusHtml = statusRenderHtml ?? undefined;
   const theaterHtml = theaterRenderHtml ?? undefined;
@@ -1644,17 +1650,28 @@ export function StoryApp({ onClose }: StoryAppProps) {
     messageId: string,
     desc: string,
     independent: boolean,
+    onError?: (message: string) => void,
   ): Promise<boolean> {
     const character = loadCharacters().find((item) => item.id === activeCharacterId);
     const characterId = activeCharacterId || "";
     const characterName = character?.name || "";
-    const mediaRef = await generateStoryIllustrationMediaRef(desc, { characterName, characterId }).catch(() => null);
+    const mediaRef = await generateStoryIllustrationMediaRef(desc, {
+      characterName,
+      characterId,
+      onError,
+    }).catch((error) => {
+      const message = error instanceof Error ? error.message : String(error);
+      console.warn("[story-illustration] 手动生成异常:", message);
+      onError?.(message);
+      return null;
+    });
     if (!mediaRef) {
       console.warn("[story-illustration] 手动生成失败（生图 API 未配置或返回空）:", desc.slice(0, 40));
+      onError?.("生图 API 未配置或返回为空");
       return false;
     }
     const message = loadStoryMessages(sessionId).find((item) => item.id === messageId);
-    if (!message) return false;
+    if (!message) { onError?.("消息已被删除，无法回填配图"); return false; }
     const newRaw = applyIllustrationMediaRef(message.rawContent, desc, mediaRef);
     const refs = { ...(message.imageMediaRefs || {}), [desc]: mediaRef };
     updateStoryMessageIllustration(messageId, newRaw, refs);
@@ -2405,11 +2422,12 @@ export function StoryApp({ onClose }: StoryAppProps) {
                               playingVoiceSegmentId={playingVoiceSegmentId}
                               statusRenderHtml={activeStatusRenderHtml}
                               theaterRenderHtml={activeTheaterRenderHtml}
-                              onRetryIllustration={(desc) => retryStoryIllustration(
+                              onRetryIllustration={(desc, onImgError) => retryStoryIllustration(
                                   message.sessionId,
                                   message.id,
                                   desc,
                                   Boolean(currentSession?.independentStory),
+                                  onImgError,
                                 )}
                             />
                           )}

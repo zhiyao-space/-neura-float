@@ -88,7 +88,7 @@ async function translateIllustrationDescToEnglish(description: string, character
 /** 调用统一生图入口生成一张剧情场景插图；失败/无配置返回 null。 */
 export async function generateStoryIllustrationMediaRef(
   description: string,
-  options?: { characterName?: string; characterId?: string; signal?: AbortSignal },
+  options?: { characterName?: string; characterId?: string; signal?: AbortSignal; onError?: (message: string) => void },
 ): Promise<string | null> {
   const englishDescription = await translateIllustrationDescToEnglish(description, options?.characterId);
   const contextPrefix = options?.characterName?.trim() ? `${options.characterName.trim()} scene illustration, ` : "story scene illustration, ";
@@ -96,6 +96,10 @@ export async function generateStoryIllustrationMediaRef(
     description: `${contextPrefix}${englishDescription}`,
     appId: "story",
     signal: options?.signal,
+    onError: (message) => {
+      console.warn("[story-illustration] 生图不可用:", message);
+      options?.onError?.(message);
+    },
   });
   return result?.mediaRef || null;
 }
