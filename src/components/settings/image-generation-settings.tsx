@@ -724,7 +724,27 @@ export function ImageGenerationSettings() {
                                                     <div className="flex flex-col gap-1">
                                                         <div className="flex items-center justify-between">
                                                             <span className="text-xs font-medium">信息提取 (Information Extracted)</span>
-                                                            <span className="menu-desc text-xs font-semibold tabular-nums">{(vibe.informationExtracted ?? 0.3).toFixed(2)}</span>
+                                                            <input
+                                                                type="number"
+                                                                inputMode="decimal"
+                                                                min={0}
+                                                                max={1}
+                                                                step={0.05}
+                                                                key={`ie-${vibe.id}-${vibe.informationExtracted ?? 0.3}`}
+                                                                defaultValue={(vibe.informationExtracted ?? 0.3).toFixed(2)}
+                                                                onBlur={(event) => {
+                                                                    const parsed = Number.parseFloat(event.target.value);
+                                                                    if (!Number.isNaN(parsed)) {
+                                                                        updateVibe(vibe.id, { informationExtracted: Math.min(1, Math.max(0, Number(parsed.toFixed(2)))) });
+                                                                    } else {
+                                                                        event.target.value = (vibe.informationExtracted ?? 0.3).toFixed(2);
+                                                                    }
+                                                                }}
+                                                                onKeyDown={(event) => {
+                                                                    if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+                                                                }}
+                                                                className="w-14 rounded-md border border-[var(--c-card-border)] bg-[var(--c-input)] px-1.5 py-0.5 text-right text-xs font-semibold tabular-nums"
+                                                            />
                                                         </div>
                                                         <input
                                                             type="range"
@@ -738,7 +758,27 @@ export function ImageGenerationSettings() {
                                                     <div className="flex flex-col gap-1">
                                                         <div className="flex items-center justify-between">
                                                             <span className="text-xs font-medium">参考强度 (Reference Strength)</span>
-                                                            <span className="menu-desc text-xs font-semibold tabular-nums">{(vibe.referenceStrength ?? 0.5).toFixed(2)}</span>
+                                                            <input
+                                                                type="number"
+                                                                inputMode="decimal"
+                                                                min={0}
+                                                                max={1}
+                                                                step={0.05}
+                                                                key={`rs-${vibe.id}-${vibe.referenceStrength ?? 0.5}`}
+                                                                defaultValue={(vibe.referenceStrength ?? 0.5).toFixed(2)}
+                                                                onBlur={(event) => {
+                                                                    const parsed = Number.parseFloat(event.target.value);
+                                                                    if (!Number.isNaN(parsed)) {
+                                                                        updateVibe(vibe.id, { referenceStrength: Math.min(1, Math.max(0, Number(parsed.toFixed(2)))) });
+                                                                    } else {
+                                                                        event.target.value = (vibe.referenceStrength ?? 0.5).toFixed(2);
+                                                                    }
+                                                                }}
+                                                                onKeyDown={(event) => {
+                                                                    if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+                                                                }}
+                                                                className="w-14 rounded-md border border-[var(--c-card-border)] bg-[var(--c-input)] px-1.5 py-0.5 text-right text-xs font-semibold tabular-nums"
+                                                            />
                                                         </div>
                                                         <input
                                                             type="range"
