@@ -60,6 +60,16 @@ function hasOutfitHint(description: string): boolean {
   return /\b(outfit|wearing|clothes|clothing|dress|uniform|hoodie|jacket|sweater|cardigan|shirt|t-?shirt|skirt|jeans|pants|trousers|shorts|suit|kimono|hanfu|qipao|bikini|swimsuit|pajamas|apron|coat|blazer|sneakers|boots|stockings|pantyhose)\b/i.test(description);
 }
 
+/**
+ * 判断画面描述是否涉及"用户本人"或多人同框（英文提示词）。
+ * 只有命中时才注入用户形象特征提示词，避免纯角色单人生图被用户形象污染（特征融合/交替）。
+ */
+function descriptionMentionsUser(description: string): boolean {
+  return /\b(2girls|2boys|3girls|3boys|1girl\s*,\s*1boy|1boy\s*,\s*1girl|multiple\s+(girls|boys|people|characters)|two\s+(girls|boys|people|characters)|both\s+(girls|boys|people|characters)|couple|group|duo|me\s+and|and\s+me|with\s+me|selfie\s+with)\b/i
+    .test(description)
+    || /\bmy\b|\bi\s+am\b|\bme\b/i.test(description);
+}
+
 /** 移除 NovelAI 不支持的中文/CJK 字符与中文标点，压缩多余空白。 */
 function sanitizeNovelAiPrompt(prompt: string): string {
   return prompt
@@ -692,14 +702,22 @@ export async function generateImageFromConfiguredApi(params: {
       ? novelAiCharacterReference?.featurePrompt?.trim()
       : "";
     if (characterFeaturePrompt) positiveParts.push(characterFeaturePrompt);
-    // 用户本人专属特征：无条件注入（不依赖 characterId），受用户卡片上的 NAI 开关控制；
+    // 用户本人专属特征：只在画面确实涉及用户本人/多人同框时注入（不依赖 characterId），
+    // 受用户卡片上的 NAI 开关控制；纯角色单人生图不再混入用户形象，避免特征融合/交替；
     // skipAppearancePrompts 场景（共创等以正文人物形象为准）不注入
     const userReference = settings.characterReferences?.[USER_IMAGE_REFERENCE_KEY];
-    const userFeaturePrompt = !params.skipAppearancePrompts
+    const shouldInjectUserAppearance = !params.skipAppearancePrompts
       && userReference?.novelAiFeaturePromptEnabled !== false
+      && (!params.characterId || descriptionMentionsUser(description));
+    const userFeaturePrompt = shouldInjectUserAppearance
       ? userReference?.featurePrompt?.trim() || ""
       : "";
-    if (userFeaturePrompt) positiveParts.push(userFeaturePrompt);
+    if (userFeaturePrompt) {
+      positiveParts.push(userFeaturePrompt);
+      console.log("[image-generation] 注入用户形象提示词（画面涉及用户/多人同框）");
+    } else if (params.characterId && !params.skipAppearancePrompts) {
+      console.log("[image-generation] 跳过用户形象提示词（纯角色单人生图）");
+    }
     if (description) positiveParts.push(description);
     if (characterFeaturePrompt && hasOutfitHint(description)) positiveParts.push("outfit as described in scene prompt");
     const rawJoined = positiveParts.join(", ");
@@ -806,7 +824,11 @@ export async function generateImageFromConfiguredApi(params: {
     : null;
   throwIfAborted(params.signal);
   const characterPrompt = !params.skipAppearancePrompts ? reference?.featurePrompt?.trim() || "" : "";
-  const userPrompt = !params.skipAppearancePrompts ? userReference?.featurePrompt?.trim() || "" : "";
+  // 用户固定外观只在画面确实涉及用户本人/多人同框时注入，避免纯角色生图被用户形象污染
+  const shouldInjectUserAppearance = !params.skipAppearancePrompts
+    && (!params.characterId || descriptionMentionsUser(description));
+  const userPrompt = shouldInjectUserAppearance ? userReference?.featurePrompt?.trim() || "" : "";
+  if (userPrompt) console.log("[image-generation] 注入用户固定外观（画面涉及用户/多人同框）");
   // 描述已明确服装时，固定外观仅约束长相，服饰以本次场景描述为准
   const appearanceSuffix = hasOutfitHint(description) ? "\n(服饰/服装以场景描述为准)" : "";
   const appearanceLines = [
