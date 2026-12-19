@@ -27,6 +27,7 @@
 - 桌面 App 全屏页根容器必须 `position:absolute; inset:0` 且显式 `z-index:30`（与 .mixology-app 一致），漏 z-index 会被状态栏/停靠栏的透明层盖住，出现"按钮看得见点不了"的假摆设
 - 聊天气泡组件是运行时热路径：气泡内引用未定义变量会炸掉整个聊天组件（白屏），vite build 不报这类错（仅 esbuild 转译）——改气泡组件后必须 `npx tsc --noEmit` 自查该文件无新增错误
 - NovelAI 原生端点生成请求只认 encode-vibe 编码（Vibe Transfer 的 reference_image_multiple），塞原始图片 base64 会报 400 INVALID_NATIVE_REQUEST；原图条目需先 POST /ai/encode-vibe（中转站 /v1 前缀）并按 图片+强度+模型 缓存
+- 生图入口的形象注入规则：用户形象提示词（USER_IMAGE_REFERENCE_KEY）只在 无 characterId 或 descriptionMentionsUser（多人同框/第一人称）时注入，纯角色单人生图跳过，否则角色会与用户形象特征融合/交替；共创（skipAppearancePrompts）两者都不注入
 - 生图返回的 mediaRef 是 `media-store://mc_xxx`（Dexie AiPhoneMediaCacheDB，media-cache-storage.ts），与主题资产库（theme-storage / chat-asset-storage，`asset://`）是两个不同的库；插图卡片曾用 getChatImageFromIndexedDB 读 media-store 引用导致"生成成功但永远显示失败/暂无配图"。读媒体引用前先按前缀分库：media-store:// 用 loadMediaObjectUrl，asset:// 才用 getChatImageFromIndexedDB
 - 聊天模块生图气泡直接用返回的内联 dataUrl 渲染、不回读存储，所以同一存储错配不会影响聊天——排查"某模块生图不显示"时先对比该模块是内联渲染还是 mediaRef 回读
 
