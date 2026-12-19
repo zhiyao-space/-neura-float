@@ -692,49 +692,72 @@ export function ImageGenerationSettings() {
                             <span className="menu-desc ml-1">导入后默认启用，所有 NovelAI 生图（含角色生图）自动作为画风参考。支持 PNG 图片和 .naiv4vibe / .naiv4image / .style 等编码文件。</span>
                             {naiSettings.vibes.length > 0 && (
                                 <div className="flex flex-col gap-2">
-                                    {naiSettings.vibes.map(vibe => (
-                                        <div key={vibe.id} className="flex items-center gap-2 rounded-lg border border-[var(--c-card-border)] bg-[var(--c-card)] p-2">
-                                            {vibe.assetId && vibePreviews[vibe.assetId] ? (
-                                                <img src={vibePreviews[vibe.assetId]} alt={vibe.name} className="h-12 w-12 shrink-0 rounded-md object-cover" />
-                                            ) : (
-                                                <div className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-md bg-[var(--c-input)] text-[10px] opacity-70">
-                                                    <Wand2 size={14} />
-                                                    编码
-                                                </div>
-                                            )}
-                                            <div className="flex min-w-0 flex-1 flex-col gap-1">
-                                                <span className="truncate text-xs font-medium">{vibe.name}</span>
-                                                <div className="flex items-center gap-2">
-                                                    <span className="menu-desc shrink-0">强度</span>
-                                                    <input
-                                                        type="range"
-                                                        min={0}
-                                                        max={1}
-                                                        step={0.05}
-                                                        value={vibe.referenceStrength}
-                                                        onChange={(event) => updateVibe(vibe.id, { referenceStrength: Number(event.target.value) })}
-                                                        className="flex-1"
-                                                    />
-                                                    <span className="menu-desc">{Math.round(vibe.referenceStrength * 100)}%</span>
-                                                </div>
-                                            </div>
-                                            <div className="flex shrink-0 flex-col gap-1">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => updateVibe(vibe.id, { enabled: vibe.enabled === false })}
-                                                    className={`ui-btn min-h-8 !px-2 !py-1 text-[11px] ${vibe.enabled ? "ui-btn-success" : "ui-btn-soft-action"}`}
-                                                >
-                                                    {vibe.enabled ? "已启用" : "已停用"}
-                                                </button>
+                                    {naiSettings.vibes.map((vibe, index) => (
+                                        <div key={vibe.id} className="flex flex-col gap-2 rounded-xl border border-[var(--c-card-border)] bg-[var(--c-card)] p-3">
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-sm font-semibold">氛围 {index + 1}</span>
+                                                {vibe.encoded ? (
+                                                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">已编码 · 免费复用</span>
+                                                ) : (
+                                                    <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">待编码</span>
+                                                )}
+                                                <span className="menu-desc min-w-0 flex-1 truncate text-right">{vibe.name}</span>
                                                 <button
                                                     type="button"
                                                     onClick={() => deleteVibe(vibe.id)}
-                                                    className="ui-btn ui-btn-danger min-h-8 !px-2 !py-1 text-[11px] flex items-center justify-center gap-1"
+                                                    className="ui-btn ui-btn-danger !h-7 !min-h-7 !w-7 !px-0 !py-0"
+                                                    title="删除"
                                                 >
-                                                    <Trash2 size={12} />
-                                                    删除
+                                                    <Trash2 size={13} />
                                                 </button>
                                             </div>
+                                            <div className="flex items-start gap-3">
+                                                {vibe.assetId && vibePreviews[vibe.assetId] ? (
+                                                    <img src={vibePreviews[vibe.assetId]} alt={vibe.name} className="h-16 w-16 shrink-0 rounded-md object-cover" />
+                                                ) : (
+                                                    <div className="flex h-16 w-16 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md bg-[var(--c-input)] text-[10px] opacity-70">
+                                                        <Wand2 size={14} />
+                                                        编码
+                                                    </div>
+                                                )}
+                                                <div className="flex min-w-0 flex-1 flex-col gap-2">
+                                                    <div className="flex flex-col gap-1">
+                                                        <div className="flex items-center justify-between">
+                                                            <span className="text-xs font-medium">信息提取 (Information Extracted)</span>
+                                                            <span className="menu-desc text-xs font-semibold tabular-nums">{(vibe.informationExtracted ?? 0.3).toFixed(2)}</span>
+                                                        </div>
+                                                        <input
+                                                            type="range"
+                                                            min={0}
+                                                            max={1}
+                                                            step={0.05}
+                                                            value={vibe.informationExtracted ?? 0.3}
+                                                            onChange={(event) => updateVibe(vibe.id, { informationExtracted: Number(event.target.value) })}
+                                                        />
+                                                    </div>
+                                                    <div className="flex flex-col gap-1">
+                                                        <div className="flex items-center justify-between">
+                                                            <span className="text-xs font-medium">参考强度 (Reference Strength)</span>
+                                                            <span className="menu-desc text-xs font-semibold tabular-nums">{(vibe.referenceStrength ?? 0.5).toFixed(2)}</span>
+                                                        </div>
+                                                        <input
+                                                            type="range"
+                                                            min={0}
+                                                            max={1}
+                                                            step={0.05}
+                                                            value={vibe.referenceStrength}
+                                                            onChange={(event) => updateVibe(vibe.id, { referenceStrength: Number(event.target.value) })}
+                                                        />
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => updateVibe(vibe.id, { enabled: vibe.enabled === false })}
+                                                className={`ui-btn min-h-8 !px-2 !py-1 text-[11px] ${vibe.enabled ? "ui-btn-success" : "ui-btn-soft-action"}`}
+                                            >
+                                                {vibe.enabled ? "已启用" : "已停用"}
+                                            </button>
                                         </div>
                                     ))}
                                 </div>
