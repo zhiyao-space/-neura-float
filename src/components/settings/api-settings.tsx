@@ -10,6 +10,7 @@ import { ConfirmDialog } from "@/components/ui/modal";
 import { Toggle, Input } from "@/components/ui/form";
 import { Alert } from "@/components/ui/feedback";
 import { determineBaseUrl, simpleLLMCall } from "@/lib/api-helpers";
+import { SearchableModelPicker } from "./searchable-model-picker";
 
 const DEFAULT_CONFIGS: ApiConfig[] = [
     {
@@ -363,26 +364,13 @@ export function ApiSettings() {
                                         <div className="flex flex-col gap-1">
                                             <label className="menu-desc ml-1">默认模型 (Default Model)</label>
                                             <div className="flex gap-2">
-                                                {fetchedModels[config.id] && fetchedModels[config.id].length > 0 ? (
-                                                    <select
-                                                        value={config.defaultModel}
-                                                        onChange={(e) => updateConfig(config.id, { defaultModel: e.target.value })}
-                                                        className="ui-select flex-1"
-                                                    >
-                                                        <option value="">请选择模型...</option>
-                                                        {fetchedModels[config.id].map(m => (
-                                                            <option key={m} value={m}>{m}</option>
-                                                        ))}
-                                                    </select>
-                                                ) : (
-                                                    <input
-                                                        type="text"
-                                                        value={config.defaultModel}
-                                                        onChange={(e) => updateConfig(config.id, { defaultModel: e.target.value })}
-                                                        placeholder="gpt-4o, claude-3-opus..."
-                                                        className="ui-input flex-1"
-                                                    />
-                                                )}
+                                                <SearchableModelPicker
+                                                    options={fetchedModels[config.id] || []}
+                                                    value={config.defaultModel}
+                                                    onChange={(model) => updateConfig(config.id, { defaultModel: model })}
+                                                    placeholder="点击输入筛选模型，或手输 gpt-4o / claude-3-opus..."
+                                                    ariaLabel="选择默认模型"
+                                                />
                                             </div>
                                         </div>
 

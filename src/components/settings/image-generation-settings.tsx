@@ -22,6 +22,7 @@ import {
     USER_IMAGE_REFERENCE_KEY,
 } from "@/lib/image-generation-service";
 import { Alert } from "@/components/ui/feedback";
+import { SearchableModelPicker } from "./searchable-model-picker";
 import { Input, Select, Textarea, Toggle } from "@/components/ui/form";
 import { ConfirmDialog, ContentDialog } from "@/components/ui/modal";
 import {
@@ -860,33 +861,14 @@ export function ImageGenerationSettings() {
                         <div className="flex flex-col gap-1">
                             <label className="menu-desc ml-1">模型 (Model)</label>
                             <div className="flex gap-2">
-                                <div className="relative flex-1">
-                                    <Input
-                                        type="text"
-                                        value={naiSettings.activePreset.model}
-                                        onChange={(event) => updateActivePreset({ model: event.target.value })}
-                                        placeholder="nai-diffusion-4-curated-preview"
-                                        className={naiModels.length > 0 ? "w-full pr-9" : "w-full"}
-                                    />
-                                    {naiModels.length > 0 && (
-                                        <>
-                                            <ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 opacity-60" />
-                                            <select
-                                                aria-label="选择常见 NAI 模型"
-                                                value=""
-                                                onChange={(event) => {
-                                                    if (event.target.value) updateActivePreset({ model: event.target.value });
-                                                }}
-                                                className="absolute inset-y-0 right-0 w-10 cursor-pointer opacity-0"
-                                            >
-                                                <option value="">快速选择模型...</option>
-                                                {naiModels.map(m => (
-                                                    <option key={m} value={m}>{m}</option>
-                                                ))}
-                                            </select>
-                                        </>
-                                    )}
-                                </div>
+                                <SearchableModelPicker
+                                    options={naiModels}
+                                    value={naiSettings.activePreset.model}
+                                    onChange={(model) => updateActivePreset({ model })}
+                                    placeholder="输入筛选模型，或手输 nai-diffusion-4-curated-preview"
+                                    ariaLabel="选择常见 NAI 模型"
+                                    className="ui-input w-full"
+                                />
                                 <button
                                     type="button"
                                     onClick={fetchNaiModels}
@@ -1059,31 +1041,14 @@ export function ImageGenerationSettings() {
                         <div className="flex flex-col gap-1">
                             <label className="menu-desc ml-1">模型名</label>
                             <div className="flex gap-2">
-                                <div className="relative flex-1">
-                                    <Input
-                                        type="text"
-                                        value={activeOpenAiPreset.model}
-                                        onChange={(event) => updateOpenAiPreset({ model: event.target.value })}
-                                        placeholder="gpt-image-2 / image2 / chatgpt-image-latest"
-                                        className={likelyModels.length > 0 ? "w-full pr-9" : "w-full"}
-                                    />
-                                    {likelyModels.length > 0 && (
-                                        <>
-                                            <ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 opacity-60" />
-                                            <select
-                                                aria-label="选择拉取到的模型"
-                                                value=""
-                                                onChange={(event) => {
-                                                    if (event.target.value) updateOpenAiPreset({ model: event.target.value });
-                                                }}
-                                                className="absolute inset-y-0 right-0 w-10 cursor-pointer opacity-0"
-                                            >
-                                                <option value="">选择拉取到的模型...</option>
-                                                {likelyModels.map(model => <option key={model} value={model}>{model}</option>)}
-                                            </select>
-                                        </>
-                                    )}
-                                </div>
+                                <SearchableModelPicker
+                                    options={likelyModels}
+                                    value={activeOpenAiPreset.model}
+                                    onChange={(model) => updateOpenAiPreset({ model })}
+                                    placeholder="输入筛选模型，或手输 gpt-image-2 / image2 / chatgpt-image-latest"
+                                    ariaLabel="选择拉取到的模型"
+                                    className="ui-input w-full"
+                                />
                                 <button
                                     type="button"
                                     onClick={fetchModels}
